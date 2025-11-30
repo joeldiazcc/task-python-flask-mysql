@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>SoftManage - Nuevo Usuario</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/logo.png') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='images/logo.png') }}">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/softmanage.css') }}">
+</head>
+<body class="bg-light">
+  <nav class="navbar navbar-sm navbar-expand-lg mb-4">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center" href="{{ url_for('panel') }}">
+            <img src="{{ url_for('static', filename='images/logo.png') }}" class="brand-logo me-2" alt="SoftManage">
+        <span>SoftManage</span>
+      </a>
+      <div class="d-flex">
+        <span class="me-3">{{ session.get('name') }}</span>
+        <a href="{{ url_for('logout') }}" class="btn btn-outline-secondary btn-sm">Salir</a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container" style="max-width: 600px;">
+    <h3 class="mb-3">Crear nuevo usuario</h3>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, msg in messages %}
+          <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+  <form method="post" action="{{ url_for('new_user') }}" class="card p-3 shadow-sm card-soft bg-white">
+      <div class="mb-3">
+        <label class="form-label">Nombre</label>
+        <input type="text" name="name" class="form-control" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Apellidos (opcional)</label>
+        <input type="text" name="surnames" class="form-control">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Email</label>
+        <input type="email" name="email" class="form-control" required pattern="^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$" title="Introduce un email válido (usuario@dominio.tld)">
+        <div class="form-text">Debe ser un email válido. Se validará también en servidor.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Contraseña</label>
+        <input type="password" name="password" class="form-control" minlength="8" required pattern="(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}" title="Mínimo 8 caracteres, al menos una letra y un dígito; caracteres especiales permitidos">
+        <div class="form-text">Mínimo 8 caracteres, incluir al menos una letra y un número.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Rol</label>
+        <select name="rol" class="form-select">
+          <option value="empleado">Empleado</option>
+          <option value="responsable">Responsable</option>
+          <option value="administrador">Administrador</option>
+        </select>
+      </div>
+      <button class="btn btn-sm-soft w-100">Crear usuario</button>
+      <a href="{{ url_for('panel') }}" class="btn btn-link w-100 mt-2 link-soft">Volver</a>
+    </form>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

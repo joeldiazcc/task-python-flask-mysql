@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>SoftManage - Aviso de Privacidad</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/logo.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/softmanage.css') }}">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin="anonymous">
+</head>
+<body class="d-flex flex-column min-vh-100">
+  <script>
+    (function(){
+      try { if(localStorage.getItem('sm_theme')==='dark') document.body.setAttribute('data-theme','dark'); } catch(_){ }
+    })();
+  </script>
+  <button id="themeToggle" class="btn btn-sm btn-outline-secondary u-abs-tr d-flex align-items-center" type="button" title="Cambiar tema" aria-label="Cambiar tema">
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-moon-stars" viewBox="0 0 16 16"><path d="M6 .278a.768.768 0 0 1 .08.858 7.208 7.208 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277.527 0 1.04-.055 1.533-.16a.787.787 0 0 1 .81.316.733.733 0 0 1-.031.893A8.349 8.349 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.752.752 0 0 1 6 .278"/><path d="M10.794 3.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387a1.734 1.734 0 0 0-1.097 1.097l-.387 1.162a.217.217 0 0 1-.412 0l-.387-1.162A1.734 1.734 0 0 0 9.31 6.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387a1.734 1.734 0 0 0 1.097-1.097zM13.863.099a.145.145 0 0 1 .274 0l.258.774c.115.345.386.616.73.73l.774.258a.145.145 0 0 1 0 .274l-.774.258a.156 1.156 0 0 0-.73.73l-.258.774a.145.145 0 0 1-.274 0l-.258-.774a1.156 1.156 0 0 0-.73-.73l-.774-.258a.145.145 0 0 1 0-.274l.774-.258c.344-.114.615-.385.73-.73z"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-sun" viewBox="0 0 16 16"><path d="M8 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M8 3a5 5 0 1 1 0 10A5 5 0 0 1 8 3m0-3a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0m0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13m8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5M3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8m10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0m-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0m0-9.193L3.05 2.343a.5.5 0 1 1-.707.707L3.757 4.464a.5.5 0 0 1 .707-.707m9.193 9.193-1.414 1.414a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707.707"/></svg>
+  </button>
+  <main class="container py-4 flex-grow-1">
+    <h1 class="h4 mb-1">Aviso de Privacidad</h1>
+    <p class="text-muted mb-3">Aplicación interna “SoftManage”</p>
+    <p class="lead">La presente información describe el tratamiento de datos personales realizado por la aplicación interna SoftManage, utilizada para la gestión y seguimiento de tareas corporativas.</p>
+
+    <h2 class="h6 text-uppercase mt-4">1. Responsable del tratamiento</h2>
+    <p>El responsable del tratamiento es la organización titular de la infraestructura tecnológica donde se ejecuta y administra la aplicación.</p>
+
+    <h2 class="h6 text-uppercase mt-4">2. Datos personales tratados</h2>
+    <p>SoftManage trata únicamente los datos mínimos necesarios para su funcionamiento:</p>
+    <ul>
+      <li><strong>Datos identificativos básicos:</strong> nombre y correo electrónico corporativo.</li>
+      <li><strong>Metadatos de uso:</strong> creación y actualización de tareas, historial de modificaciones y registros de actividad.</li>
+    </ul>
+    <p>No se tratan categorías especiales de datos personales ni se permite la subida de archivos adjuntos.</p>
+
+    <h2 class="h6 text-uppercase mt-4">3. Finalidades y base jurídica</h2>
+    <p><strong>Finalidad:</strong> organización, gestión y seguimiento interno de tareas, proyectos y flujos de trabajo corporativos.</p>
+    <p><strong>Base jurídica:</strong> interés legítimo en la gestión interna de actividades y, cuando proceda, ejecución de la relación laboral o contractual del personal que utiliza la aplicación.</p>
+
+    <h2 class="h6 text-uppercase mt-4">4. Plazos de conservación</h2>
+    <p>Los datos se conservan mientras la cuenta del usuario permanezca activa y resulten necesarios para la operativa interna.</p>
+    <p>Está prevista la implantación de una política de purga o archivo de tareas cerradas tras un periodo definido (por ejemplo, entre 18 y 24 meses).</p>
+
+    <h2 class="h6 text-uppercase mt-4">5. Medidas de seguridad</h2>
+    <p>El sistema cuenta con controles de autenticación mediante credenciales corporativas y asignación de roles (administrador / responsable / empleado). Se aplican o están en proceso de refuerzo las siguientes medidas:</p>
+    <ul>
+      <li>Hash seguro de contraseñas (Werkzeug / PBKDF2).</li>
+      <li>Operación en infraestructura no expuesta públicamente, recomendándose el uso de proxy con TLS.</li>
+      <li>Mejoras planificadas: protección CSRF, cabeceras CSP, registro estructurado de accesos y limitación de solicitudes (rate limiting).</li>
+    </ul>
+
+    <h2 class="h6 text-uppercase mt-4">6. Derechos de las personas usuarias</h2>
+    <p>Los usuarios pueden ejercer sus derechos de acceso, rectificación, supresión, oposición y demás derechos reconocidos por la normativa aplicable a través del canal interno habilitado (soporte, RRHH o TI).</p>
+    <p>En caso de baja del usuario, se deshabilita su acceso y se conserva la trazabilidad mínima necesaria de las tareas históricas para garantizar la consistencia operativa.</p>
+
+    <h2 class="h6 text-uppercase mt-4">7. Transferencias y comunicaciones de datos</h2>
+    <p>No se realizan transferencias de datos a terceros ni fuera del Espacio Económico Europeo, salvo cuando así lo requiera la infraestructura corporativa y existan las garantías adecuadas conforme a la normativa aplicable.</p>
+
+    <h2 class="h6 text-uppercase mt-4">8. Contacto</h2>
+    <p>Para cualquier consulta relacionada con privacidad o protección de datos: <a href="mailto:soporte@softmanage.es">soporte@softmanage.es</a></p>
+
+    <p class="small text-muted mt-4">SoftManage v{{ app_version }} · Aviso de privacidad v{{ privacy_notice_version }}</p>
+    <p class="small text-muted">Este aviso tiene carácter informativo y podrá actualizarse conforme a la normativa vigente y a las políticas internas de la organización.</p>
+  </main>
+  {% include '_footer.html' %}
+  <script src="{{ url_for('static', filename='js/sm-core.js') }}"></script>
+</body>
+</html>

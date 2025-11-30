@@ -1,0 +1,59 @@
+<label class="fw-semibold small mb-0">Título</label>
+<input type="text" name="titulo" class="form-control form-control-sm" required>
+<label class="fw-semibold small mb-0 mt-2">Descripción</label>
+<textarea name="descripcion" rows="3" class="form-control form-control-sm"></textarea>
+<div class="row g-2 mt-2">
+  <div class="col-6">
+    <label class="small mb-0">Prioridad</label>
+    <select name="prioridad" class="form-select form-select-sm">
+      <option value="baja">Baja</option>
+      <option value="media" selected>Media</option>
+      <option value="alta">Alta</option>
+      <option value="critica">Crítica</option>
+    </select>
+  </div>
+  <div class="col-6">
+    <label class="small mb-0">Fecha planif.</label>
+    <input type="date" name="fecha_planificada" class="form-control form-control-sm" id="tf_fecha_planif">
+  </div>
+  <div class="col-6">
+    <label class="small mb-0">Fecha venc.</label>
+    <input type="date" name="fecha_vencimiento" class="form-control form-control-sm" id="tf_fecha_venc">
+  </div>
+  <div class="col-6 d-flex align-items-center gap-2 mt-1">
+    <input type="checkbox" class="form-check-input" id="tf_copy_venc" checked>
+    <label for="tf_copy_venc" class="small mb-0">Copiar planif → venc.</label>
+  </div>
+  <div class="col-12">
+    <label class="small mb-0">Proyecto</label>
+    <select name="id_proyecto" class="form-select form-select-sm" id="tf_proyecto"></select>
+  </div>
+  {% if session.get('role') in ('administrador', 'responsable') %}
+  <div class="col-12">
+    <label class="small mb-0">Asignados (multi)</label>
+    <select multiple size="5" name="asignados" class="form-select form-select-sm" id="tf_asignados"></select>
+    <div class="text-muted small mt-1">Ctrl / Shift para selección múltiple.</div>
+  </div>
+  {% endif %}
+</div>
+<script>
+(function(){
+  const copyCb = document.getElementById('tf_copy_venc');
+  const venc = document.getElementById('tf_fecha_venc');
+  const planif = document.getElementById('tf_fecha_planif');
+  function sync(){ if(copyCb && copyCb.checked && planif && planif.value){ venc.value = planif.value; } }
+  if(copyCb){ copyCb.addEventListener('change', ()=>{ if(copyCb.checked) sync(); }); }
+  if(planif){ planif.addEventListener('change', sync); }
+  window.__setPlannedDate = function(dateStr){ if(planif){ planif.value = dateStr; planif.dispatchEvent(new Event('change')); } };
+  const selUsers = document.getElementById('tf_asignados');
+  if(selUsers){
+    fetch('/api/usuarios').then(r=> r.ok?r.json():[]).then(list=>{
+      if(Array.isArray(list) && list.length){
+        selUsers.innerHTML = list.map(u=>`<option value="${u.id}">${u.nombre} (${u.email||''})</option>`).join('');
+      } else {
+        selUsers.innerHTML = '<option disabled>(No disponible)</option>';
+      }
+    }).catch(()=>{ selUsers.innerHTML='<option disabled>(Error usuarios)</option>'; });
+  }
+})();
+</script>

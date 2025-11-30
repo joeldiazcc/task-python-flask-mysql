@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>SoftManage - Usuarios</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/logo.png') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='images/logo.png') }}">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/softmanage.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100" style="padding-top:60px;">
+{% set nav_config = { 'show_csv': False, 'show_ui_scale': True, 'show_sidebar_toggle': False, 'footer_context': 'Usuarios' } %}
+{% include '_navbar.html' with context %}
+<div class="container pt-3 flex-grow-1">
+  <h3 class="mb-3 d-flex flex-wrap align-items-center gap-3">Usuarios
+    <span class="ms-auto d-flex gap-2 align-items-center small">
+      <input type="text" id="userSearch" class="form-control form-control-sm" placeholder="Buscar…" style="width:160px;">
+      <select id="roleFilter" class="form-select form-select-sm" style="width:130px;">
+        <option value="">Rol: Todos</option>
+        <option value="administrador">Administrador</option>
+        <option value="responsable">Responsable</option>
+        <option value="empleado">Empleado</option>
+      </select>
+      <select id="activeFilter" class="form-select form-select-sm" style="width:110px;">
+        <option value="">Estado: Todos</option>
+        <option value="activo">Activos</option>
+        <option value="inactivo">Inactivos</option>
+      </select>
+    </span>
+  </h3>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, msg in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ msg }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="small text-muted">Total: {{ users|length }} usuarios</div>
+    <a href="{{ url_for('user_form') }}" class="btn btn-sm btn-soft-accent">Nuevo usuario</a>
+  </div>
+  <div class="d-flex justify-content-end mb-2 small align-items-center gap-2">
+    <label class="mb-0">Orden:</label>
+    <select id="sortSelect" class="form-select form-select-sm" style="width:160px;">
+      <option value="id_asc">ID ↑</option>
+      <option value="id_desc">ID ↓</option>
+      <option value="nombre_asc" selected>Nombre A-Z</option>
+      <option value="nombre_desc">Nombre Z-A</option>
+      <option value="rol_asc">Rol A-Z</option>
+      <option value="rol_desc">Rol Z-A</option>
+      <option value="activo_desc">Activos primero</option>
+      <option value="activo_asc">Inactivos primero</option>
+      <option value="creado_desc">Más reciente</option>
+      <option value="creado_asc">Más antiguo</option>
+    </select>
+    <div class="d-flex align-items-center gap-1">
+      <label class="mb-0">Pág:</label>
+      <select id="pageSizeSelect" class="form-select form-select-sm" style="width:90px;">
+        <option>10</option>
+        <option selected>20</option>
+        <option>30</option>
+        <option>50</option>
+        <option>100</option>
+      </select>
+    </div>
+  </div>
+  <table class="table table-sm table-hover align-middle table-sm-soft" id="users-table">
+    <thead class="small text-uppercase text-muted">
+      <tr>
+        <th data-sort="id" style="cursor:pointer;">ID</th>
+        <th data-sort="nombre" style="cursor:pointer;">Nombre</th>
+        <th data-sort="email" style="cursor:pointer;">Email</th>
+        <th data-sort="rol" style="cursor:pointer;">Rol</th>
+        <th data-sort="activo" style="cursor:pointer;">Activo</th>
+        <th data-sort="creado" style="cursor:pointer;">Creado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+  <tr class="{% if not u.activo %}user-inactive{% endif %}">
+        <td>{{ u.id }}</td>
+        <td>{{ u.nombre }}</td>
+        <td>{{ u.email }}</td>
+        <td>{{ u.rol }}</td>
+        <td>{{ 'Sí' if u.activo else 'No' }}</td>
+        <td><small>{{ u.creado_en }}</small></td>
+        <td class="small">
+          {% set role_session = session.get('role') %}
+          {% if role_session in ['administrador','responsable'] %}
+            {% set is_self = (u.id == session.get('user_id')) %}
+            {% set editable = True %}
+            {% if role_session == 'responsable' and u.rol == 'administrador' %}
+              {% set editable = False %}
+            {% endif %}
+            {% if editable %}
+              <button class="btn btn-sm btn-outline-primary me-1 btn-edit-user" data-id="{{ u.id }}" data-nombre="{{ u.nombre }}" data-email="{{ u.email }}" data-rol="{{ u.rol }}" data-self="{{ '1' if is_self else '0' }}" data-can-role="{{ '1' if (role_session=='administrador' and not is_self) else '0' }}">Editar</button>
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+            {% if role_session == 'administrador' and not is_self %}
+            <button class="btn btn-sm btn-outline-warning btn-toggle-user" data-id="{{ u.id }}" data-state="{{ '1' if u.activo else '0' }}">{{ 'Desactivar' if u.activo else 'Activar' }}</button>
+            <button class="btn btn-sm btn-outline-danger btn-delete-user ms-1" data-id="{{ u.id }}" title="Eliminar usuario">✕</button>
+            {% endif %}
+          {% else %}
+            —
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include '_footer.html' with context %}
+<script src="{{ url_for('static', filename='js/sm-common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/sm-core.js') }}"></script>
+<div class="position-fixed top-0 end-0 p-3" style="z-index:1100;">
+  <div id="toastStack" class="d-flex flex-column gap-2"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Editar usuario</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+  <form method="post" id="editUserForm" autocomplete="off">
+        <div class="modal-body small">
+          <input type="hidden" name="id" id="eu_id">
+          <div class="mb-2">
+            <label class="form-label small mb-1">Nombre</label>
+            <input type="text" name="nombre" id="eu_nombre" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1">Email</label>
+            <input type="email" name="email" id="eu_email" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-2" id="roleWrapper">
+            <label class="form-label small mb-1">Rol</label>
+            <select name="rol" id="eu_rol" class="form-select form-select-sm">
+              <option value="administrador">Administrador</option>
+              <option value="responsable">Responsable</option>
+              <option value="empleado">Empleado</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1">Nueva contraseña (opcional)</label>
+            <input type="text" name="password" id="eu_password" class="form-control form-control-sm" placeholder="(dejar vacío para no cambiar)">
+          </div>
+          <div class="alert alert-info py-1 px-2 small mb-0" id="selfEditHint" style="display:none;">No puedes cambiar tu propio rol desde aquí.</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-sm btn-soft-accent">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const modalEl=document.getElementById('editUserModal'); if(!modalEl) return;
+  const form=document.getElementById('editUserForm');
+  const toastStack=document.getElementById('toastStack');
+  const makeToast=(msg,type='info')=>{
+    const id='t'+Date.now();
+    const div=document.createElement('div');
+    div.className=`toast align-items-center text-bg-${type==='success'?'success': (type==='danger'?'danger':'secondary')} border-0 show`;
+    div.role='alert';div.id=id;
+    div.innerHTML=`<div class="d-flex"><div class="toast-body small">${msg}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+    toastStack.appendChild(div);
+    setTimeout(()=>{div.classList.remove('show');div.addEventListener('transitionend',()=>div.remove());},4000);
+  };
+  let currentUserRow=null;
+  document.querySelectorAll('.btn-edit-user').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const id=btn.dataset.id;
+      const nombre=btn.dataset.nombre;
+      const email=btn.dataset.email;
+      const rol=btn.dataset.rol;
+      const self=btn.dataset.self==='1';
+      const canRole=btn.dataset.canRole==='1';
+      form.action=`/admin/users/${id}/edit`;
+      document.getElementById('eu_id').value=id;
+      document.getElementById('eu_nombre').value=nombre;
+      document.getElementById('eu_email').value=email;
+      document.getElementById('eu_rol').value=rol;
+      document.getElementById('eu_password').value='';
+      document.getElementById('roleWrapper').style.display=(canRole)?'block':'none';
+      document.getElementById('selfEditHint').style.display=self?'block':'none';
+      currentUserRow = btn.closest('tr');
+      new bootstrap.Modal(modalEl).show();
+    });
+  });
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const payload = {
+      nombre: form.nombre.value.trim(),
+      email: form.email.value.trim(),
+      rol: (document.getElementById('roleWrapper').style.display!=='none') ? form.rol.value : undefined,
+      password: form.password.value.trim() || undefined
+    };
+    fetch(form.action.replace('/edit',''), {
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    }).then(r=>r.json()).then(data=>{
+      if(!data.updated){ throw new Error(data.error||'error'); }
+      const u=data.user;
+      if(currentUserRow){
+        currentUserRow.children[1].textContent=u.nombre;
+        currentUserRow.children[2].textContent=u.email;
+        currentUserRow.children[3].textContent=u.rol;
+      }
+      makeToast('Usuario actualizado','success');
+      bootstrap.Modal.getInstance(modalEl).hide();
+      form.password.value='';
+    }).catch(err=>{
+      makeToast('Error: '+err.message,'danger');
+    });
+  });
+  document.querySelectorAll('.btn-toggle-user').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const id=btn.dataset.id;
+      fetch(`/api/admin/users/${id}/toggle`, {method:'POST'}).then(r=>r.json()).then(data=>{
+        if(!data.toggled){ throw new Error(data.error||'error'); }
+        btn.dataset.state = data.activo ? '1':'0';
+        btn.textContent = data.activo ? 'Desactivar':'Activar';
+        const row = btn.closest('tr');
+        row.children[4].textContent = data.activo ? 'Sí':'No';
+  row.classList.toggle('user-inactive', !data.activo);
+        makeToast('Estado actualizado','success');
+        applyFilters();
+      }).catch(err=> makeToast('Error: '+err.message,'danger'));
+    });
+  });
+  document.querySelectorAll('.btn-delete-user').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const id=btn.dataset.id;
+      if(!confirm('¿Eliminar usuario definitivamente?')) return;
+      fetch(`/api/admin/users/${id}`, {method:'DELETE'}).then(r=>r.json()).then(data=>{
+        if(!data.deleted){ throw new Error(data.error||'error'); }
+        const row = btn.closest('tr'); if(row){ row.remove(); }
+        makeToast('Usuario eliminado','success');
+        applyFilters();
+      }).catch(err=> makeToast('Error: '+err.message,'danger'));
+    });
+  });
+  const roleFilter=document.getElementById('roleFilter');
+  const activeFilter=document.getElementById('activeFilter');
+  const searchInput=document.getElementById('userSearch');
+  const usersTable=document.getElementById('users-table');
+  const rows=[...usersTable.querySelectorAll('tbody tr')];
+  let currentSort='nombre_asc';
+  let pageSize=20; let currentPage=1;
+  const paginationBar = document.createElement('div');
+  paginationBar.className='d-flex justify-content-between align-items-center small mt-2 flex-wrap gap-2';
+  usersTable.parentElement.appendChild(paginationBar);
+  function visibleRowData(tr){
+    return {
+      tr,
+      id: parseInt(tr.children[0].textContent,10),
+      nombre: tr.children[1].textContent.trim(),
+      email: tr.children[2].textContent.trim(),
+      rol: tr.children[3].textContent.trim(),
+      activo: tr.children[4].textContent.trim()==='Sí',
+      creado: tr.children[5].textContent.trim()
+    };
+  }
+  function sortRows(list){
+    const [field,dir] = currentSort.split('_');
+    const m = dir==='asc'?1:-1;
+    list.sort((a,b)=>{
+      let va=a[field], vb=b[field];
+      if(field==='creado'){ return (va>vb?1:-1)*m; }
+      if(typeof va === 'string'){ va=va.toLowerCase(); vb=vb.toLowerCase(); }
+      if(va>vb) return 1*m; if(va<vb) return -1*m; return 0;
+    });
+  }
+  function applyFilters(){
+    const rf=roleFilter.value; const af=activeFilter.value; const q=searchInput.value.trim().toLowerCase();
+    const all = rows.map(r=>visibleRowData(r));
+    const filtered = all.filter(o=>{
+      if(rf && o.rol.toLowerCase()!==rf) return false;
+      if(af && ((af==='activo')!==o.activo)) return false;
+      if(q && !(o.nombre.toLowerCase().includes(q)||o.email.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    sortRows(filtered);
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if(currentPage>totalPages) currentPage=totalPages;
+    const start=(currentPage-1)*pageSize; const end=start+pageSize;
+    rows.forEach(r=> r.style.display='none');
+    filtered.slice(start,end).forEach(o=>{ o.tr.style.display=''; });
+    paginationBar.innerHTML = `<div>Mostrando ${(start+1)}-${Math.min(end,total)} de ${total}</div>`;
+    const controls = document.createElement('div');
+    controls.className='btn-group btn-group-sm';
+    function pgBtn(lbl,p){ const b=document.createElement('button'); b.type='button'; b.className='btn btn-outline-secondary'; b.textContent=lbl; b.disabled=(p<1||p>totalPages||p===currentPage); b.onclick=()=>{currentPage=p; applyFilters();}; return b; }
+    controls.appendChild(pgBtn('«',1));
+    controls.appendChild(pgBtn('‹',currentPage-1));
+    controls.appendChild(pgBtn('›',currentPage+1));
+    controls.appendChild(pgBtn('»',totalPages));
+    paginationBar.appendChild(controls);
+  }
+  document.getElementById('sortSelect').addEventListener('change', e=>{ currentSort=e.target.value; currentPage=1; applyFilters(); });
+  document.getElementById('pageSizeSelect').addEventListener('change', e=>{ pageSize=parseInt(e.target.value,10)||20; currentPage=1; applyFilters(); });
+  document.querySelectorAll('#users-table thead th[data-sort]').forEach(th=> th.addEventListener('click', ()=>{
+    const key = th.dataset.sort;
+    const prevField = currentSort.split('_')[0];
+    let dir='asc';
+    if(prevField===key && currentSort.endsWith('_asc')) dir='desc';
+    currentSort = key+'_'+dir;
+    currentPage=1; applyFilters();
+    document.getElementById('sortSelect').value = currentSort;
+  }));
+  [roleFilter, activeFilter].forEach(el=>el.addEventListener('change', applyFilters));
+  searchInput.addEventListener('input', applyFilters);
+  const fy=document.getElementById('footerYear'); if(fy){ fy.textContent=new Date().getFullYear(); }
+})();
+</script>
+</body>
+</html>

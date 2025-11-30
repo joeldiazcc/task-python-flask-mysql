@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Calendario Semanal - SoftManage</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/logo.png') }}">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/softmanage.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+  <style>
+    body.has-fixed-nav{padding-top:60px;}
+    .navbar.fixed-top{box-shadow:0 2px 4px rgba(0,0,0,.18);border-bottom:1px solid rgba(255,255,255,.08);} 
+    body[data-theme="dark"] .navbar.fixed-top{box-shadow:0 2px 6px rgba(0,0,0,.6);border-bottom:1px solid #10373b;}
+    .week-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:.5rem;}
+    .day-col{background:#fff;border:1px solid var(--sm-border,#d6e2e2);border-radius:.6rem;padding:.4rem;display:flex;flex-direction:column;min-height:260px;}
+    .day-col.today{outline:2px solid var(--sm-accent,#198754);}    
+    .wk-task{font-size:.8rem;margin-bottom:.25rem;padding:.25rem .4rem;border-radius:.4rem;background:#e8f6f7;border:1px solid #b9dede;cursor:pointer;}
+    .wk-task[data-estado="pendiente"]{background:#fff4d6;border-color:#f3cf82;}
+    .wk-task[data-estado="en_progreso"]{background:#d6ecff;border-color:#93c4ec;}
+    .wk-task[data-estado="bloqueada"]{background:#ffe0e0;border-color:#f5a3a3;}
+    .wk-task[data-estado="completada"]{background:#dcf8e7;border-color:#89d2a0;text-decoration:line-through;opacity:.55;}
+    body[data-theme="dark"] .day-col{background:#152123;border-color:#2d5154;}
+    body[data-theme="dark"] .wk-task{background:#163336;border-color:#2d5154;color:#cfe5e4;}
+      .cal-color-legend{list-style:none;padding-left:0;margin:.25rem 0 .6rem 0;font-size:.75rem;}
+      .cal-color-legend li{display:flex;align-items:center;gap:.35rem;line-height:1.1;margin-bottom:.25rem;}
+      .cal-color-legend .legend-box{display:inline-block;width:14px;height:12px;border-radius:3px;border:1px solid #b9dede;position:relative;flex:0 0 14px;}
+      .legend-box.lg-pendiente{background:#fff4d6;border-color:#f3cf82;}
+      .legend-box.lg-progreso{background:#d6ecff;border-color:#93c4ec;}
+      .legend-box.lg-bloqueada{background:#ffe0e0;border-color:#f5a3a3;}
+      .legend-box.lg-completada{background:#dcf8e7;border-color:#89d2a0;}
+      .legend-box.lg-completada:after{content:"";position:absolute;left:2px;right:2px;top:50%;height:1px;background:#267455;}
+      body[data-theme="dark"] .cal-color-legend .legend-box{border-color:#2d5154;}
+      body[data-theme="dark"] .legend-box.lg-pendiente{background:#3d3214;border-color:#7a6029;}
+      body[data-theme="dark"] .legend-box.lg-progreso{background:#143a4d;border-color:#2d6d87;}
+      body[data-theme="dark"] .legend-box.lg-bloqueada{background:#4a2222;border-color:#9d4747;}
+      body[data-theme="dark"] .legend-box.lg-completada{background:#174636;border-color:#267455;}
+    .navbar .dropdown-menu{z-index:2000;}
+    #sidebarToggle .sb-icon { display:inline-block; width:20px; height:16px; position:relative; }
+    #sidebarToggle .sb-icon .bar { position:absolute; left:0; width:100%; height:2px; background:#fff; border-radius:2px; transition:transform .35s ease, top .35s ease, opacity .25s ease; }
+    #sidebarToggle .sb-icon .bar.top { top:0; }
+    #sidebarToggle .sb-icon .bar.middle { top:7px; }
+    #sidebarToggle .sb-icon .bar.bottom { top:14px; }
+    body.sidebar-open #sidebarToggle .sb-icon .bar.top { top:7px; transform:rotate(45deg); }
+    body.sidebar-open #sidebarToggle .sb-icon .bar.middle { opacity:0; }
+    body.sidebar-open #sidebarToggle .sb-icon .bar.bottom { top:7px; transform:rotate(-45deg); }
+  </style>
+</head>
+<body class="d-flex flex-column min-vh-100">
+{% set nav_config = { 'show_csv': True, 'show_ui_scale': True, 'show_sidebar_toggle': False, 'csv_href': url_for('calendar.export_week_csv', start=start, criterio=criterio, completed=1 if show_completed else 0, project=project, user=user_filter), 'footer_context': 'Calendario' } %}
+{% include '_navbar.html' %}
+ <div id="sidebarBackdrop"></div>
+ <div class="container-fluid flex-grow-1" style="margin-top:.5rem;">
+  <div class="row h-100">
+    <aside class="col-12 col-md-3 col-xl-2 border-end bg-white py-3 sm-sidebar-fixed">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="text-uppercase small mb-0 text-muted">Calendario</h6>
+      </div>
+      <div class="small mb-3">
+        <div class="fw-semibold mb-1">Vista</div>
+        <div class="btn-group btn-group-sm w-100">
+          <a class="btn btn-outline-secondary" data-cal-view="month" href="{{ url_for('calendar.month_view') }}">Mes</a>
+          <a class="btn btn-soft-accent" data-cal-view="week" href="{{ url_for('calendar.week_view') }}">Semana</a>
+        </div>
+      </div>
+      <div class="small mb-3">
+        <div class="fw-semibold mb-1">Rango</div>
+        {% set month_names = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'] %}
+        {% if start.month == end.month and start.year == end.year %}
+          <div class="text-muted">{{ '%02d'|format(start.day) }} - {{ '%02d'|format(end.day) }} {{ month_names[start.month-1] }} {{ start.year }}</div>
+        {% else %}
+          <div class="text-muted small">{{ '%02d'|format(start.day) }} {{ month_names[start.month-1] }} {{ start.year }} - {{ '%02d'|format(end.day) }} {{ month_names[end.month-1] }} {{ end.year }}</div>
+        {% endif %}
+      </div>
+      <div class="small mb-3">
+        <div class="fw-semibold mb-1">Criterio</div>
+        <form method="get" id="weekCriterionForm" class="cal-criterion-group">
+          <input type="hidden" name="start" value="{{ start }}">
+          
+          {% if show_completed %}<input type="hidden" name="completed" value="1">{% endif %}
+          {% if project %}<input type="hidden" name="project" value="{{ project }}">{% endif %}
+          <div class="btn-group btn-group-sm w-100" role="group">
+            <input type="radio" class="btn-check" name="criterio" id="wcrit_v" value="vencimiento" autocomplete="off" {% if criterio=='vencimiento' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="wcrit_v" title="Vencimiento">Venc.</label>
+            <input type="radio" class="btn-check" name="criterio" id="wcrit_c" value="creacion" autocomplete="off" {% if criterio=='creacion' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="wcrit_c" title="Creación">Creac.</label>
+            <input type="radio" class="btn-check" name="criterio" id="wcrit_p" value="planificada" autocomplete="off" {% if criterio=='planificada' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="wcrit_p" title="Planificada">Planif.</label>
+          </div>
+        </form>
+        <div class="mt-2 small text-muted"><span style="display:inline-block; width:14px; text-align:center; font-weight:700; color:#b30000;">!</span> = Tarea vencida</div>
+        <div class="small" aria-labelledby="legendTitleWeek">
+          <div id="legendTitleWeek" class="fw-semibold mb-1">Colores</div>
+          <ul class="cal-color-legend" role="list">
+            <li><span class="legend-box lg-pendiente" aria-hidden="true"></span> <span>Pendiente</span></li>
+            <li><span class="legend-box lg-progreso" aria-hidden="true"></span> <span>En progreso</span></li>
+            <li><span class="legend-box lg-bloqueada" aria-hidden="true"></span> <span>Bloqueada</span></li>
+            <li><span class="legend-box lg-completada" aria-hidden="true"></span> <span>Completada</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="small mb-3">
+        <form method="get" class="d-flex align-items-center gap-2">
+          <input type="hidden" name="start" value="{{ start }}">
+          {% if criterio %}<input type="hidden" name="criterio" value="{{ criterio }}">{% endif %}
+          
+          {% if project %}<input type="hidden" name="project" value="{{ project }}">{% endif %}
+          {% if user_filter %}<input type="hidden" name="user" value="{{ user_filter }}">{% endif %}
+          <label class="d-flex align-items-center gap-1 small mb-0"><input type="checkbox" name="completed" value="1" onchange="this.form.submit()" {% if show_completed %}checked{% endif %}> Complet.</label>
+        </form>
+      </div>
+      {% if users and session['role'] != 'empleado' %}
+      <div class="small mb-3">
+        <div class="fw-semibold mb-1">Usuarios</div>
+        <form method="get" class="mb-2">
+          <input type="hidden" name="start" value="{{ start }}">
+          <input type="hidden" name="criterio" value="{{ criterio }}">
+          {% if show_completed %}<input type="hidden" name="completed" value="1">{% endif %}
+          {% if project %}<input type="hidden" name="project" value="{{ project }}">{% endif %}
+          
+          <select name="user" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="" {% if not user_filter %}selected{% endif %}>(Sólo yo)</option>
+            <option value="all" {% if user_filter=='all' %}selected{% endif %}>Todos</option>
+            {% for u in users %}
+            <option value="{{ u.id }}" {% if user_filter and user_filter.isdigit() and user_filter|int == u.id %}selected{% endif %}>{{ u.nombre }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        <div class="form-text small">{% if session['role'] in ['administrador','responsable'] %}Edición habilitada{% elif global_view and user_filter and (user_filter=='all' or (user_filter.isdigit() and user_filter|int != session['user_id'])) %}Sólo lectura{% else %}Tus tareas + asignadas{% endif %}</div>
+      </div>
+      
+      {% endif %}
+      <div class="small mb-3">
+        <div class="fw-semibold mb-1">Proyecto</div>
+        <form method="get">
+          <input type="hidden" name="start" value="{{ start }}">
+          <input type="hidden" name="criterio" value="{{ criterio }}">
+          {% if show_completed %}<input type="hidden" name="completed" value="1">{% endif %}
+          
+          {% if user_filter %}<input type="hidden" name="user" value="{{ user_filter }}">{% endif %}
+          <select name="project" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">(Proyectos)</option>
+            {% for p in projects %}<option value="{{ p.id }}" {% if project and project==p.id %}selected{% endif %}>{{ p.nombre }}</option>{% endfor %}
+          </select>
+        </form>
+      </div>
+      <div class="small mb-3">
+        <div class="fw-semibold mb-1">Navegación</div>
+        <div class="d-flex gap-1 flex-wrap">
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('calendar.week_view', start=(start - timedelta(days=7)), criterio=criterio, completed=1 if show_completed else None, project=project or None, user=user_filter or None) }}">« Ant</a>
+          <a class="btn btn-sm btn-soft-accent" href="{{ url_for('calendar.week_view', criterio=criterio, completed=1 if show_completed else None, project=project or None, user=user_filter or None) }}">Esta</a>
+          <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('calendar.week_view', start=(start + timedelta(days=7)), criterio=criterio, completed=1 if show_completed else None, project=project or None, user=user_filter or None) }}">Sig »</a>
+        </div>
+      </div>
+  <div class="small text-muted mb-3" id="weekTotal">Total: {{ total }} tareas</div>
+    </aside>
+    <main class="col-12 col-md-9 col-xl-10 mb-3">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <h5 class="mb-0">Semana</h5>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+          <button type="button" id="desktopAsideToggle" class="btn btn-sm btn-outline-secondary sidebar-collapse-btn sidebar-collapse-btn-icon d-none d-lg-inline-flex align-items-center" title="Mostrar/ocultar panel lateral" aria-pressed="false" style="gap:.35rem;">
+            <span class="sb-icon" aria-hidden="true">
+              <span class="bar top"></span>
+              <span class="bar middle"></span>
+              <span class="bar bottom"></span>
+            </span>
+            <span class="lbl-hide d-none d-xl-inline">Ocultar</span>
+            <span class="lbl-show d-none d-xl-inline">Mostrar</span>
+          </button>
+        </div>
+      </div>
+      <div class="week-grid" id="weekGrid" aria-label="Calendario semanal">
+    {% for i in range(7) %}
+      {% set d = start + timedelta(days=i) %}
+      <div class="day-col {% if d==today %}today{% endif %}" data-date="{{ d }}">
+        <header class="d-flex justify-content-between align-items-center mb-1 small fw-semibold">
+          <span>{{ ['Lun','Mar','Mie','Jue','Vie','Sab','Dom'][i] }} {{ '%02d'|format(d.day) }}</span>
+          <button class="btn btn-sm btn-outline-secondary py-0 px-1 btn-create-week" data-date="{{ d }}">+</button>
+        </header>
+        {% set total_day = days[d]|length %}
+        <div class="flex-grow-1 overflow-auto anim-height" data-total="{{ total_day }}">
+          {% for t in days[d] %}
+            {% set ref_label = '' %}
+            {% if criterio=='vencimiento' %}
+              {% if t.fecha_vencimiento %}{% set ref_label='V' %}{% elif t.fecha_planificada %}{% set ref_label='P' %}{% else %}{% set ref_label='C' %}{% endif %}
+            {% elif criterio=='planificada' %}
+              {% if t.fecha_planificada %}{% set ref_label='P' %}{% else %}{% set ref_label='C' %}{% endif %}
+            {% else %}
+              {% set ref_label='C' %}
+            {% endif %}
+            <div class="wk-task d-flex justify-content-between align-items-start gap-1 {% if loop.index0 >=6 %}task-extra{% endif %}" draggable="true" data-id="{{ t.id }}" data-estado="{{ t.estado }}" title="{{ t.proyecto }} | {{ t.prioridad }}" data-descripcion="{{ t.descripcion or '' }}" data-fv="{{ t.fecha_vencimiento }}" data-fp="{{ t.fecha_planificada }}" data-visible-index="{{ loop.index0 }}">
+              <span class="flex-grow-1 text-truncate">{{ t.titulo }}{% if t.asignados %}<small class="text-muted ms-1">[{{ t.asignados|join('/') }}]</small>{% endif %}</span>
+              <span class="badge bg-light text-dark border small ref-badge" data-ref="{{ ref_label }}" title="Referencia: {{ 'Vencimiento' if ref_label=='V' else 'Planificada' if ref_label=='P' else 'Creación' }}">{{ ref_label }}</span>
+            </div>
+          {% endfor %}
+          {% if total_day > 6 %}
+          <div class="task-expand-bar d-flex align-items-center justify-content-between">
+            <span class="task-count">6 / {{ total_day }}</span>
+            <button class="btn btn-link p-0 small text-muted toggle-expand" data-state="collapsed">Ver todas</button>
+          </div>
+          <button type="button" class="cell-close-expansion" aria-label="Cerrar expansión" title="Cerrar">✕</button>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+      </div>
+    </main>
+  </div>
+ </div>
+  <div class="modal fade" id="createModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Nueva tarea</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div id="createMsg" class="small"></div>
+          <form id="createTaskForm" class="small d-flex flex-column" autocomplete="off">
+            {% include '_task_form_fields.html' %}
+            <button class="btn btn-sm btn-soft-accent mt-3">Crear</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title">Editar tarea</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div id="editMsg" class="small"></div>
+          <form id="editTaskForm" class="small d-flex flex-column gap-2">
+            <input type="hidden" name="id" id="et_id">
+            <label class="fw-semibold small mb-0">Título</label>
+            <input type="text" name="titulo" id="et_titulo" class="form-control form-control-sm" required>
+            <label class="fw-semibold small mb-0">Descripción</label>
+            <textarea name="descripcion" id="et_descripcion" rows="3" class="form-control form-control-sm"></textarea>
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="small mb-0">Prioridad</label>
+                <select name="prioridad" id="et_prioridad" class="form-select form-select-sm">
+                  <option value="baja">Baja</option>
+                  <option value="media">Media</option>
+                  <option value="alta">Alta</option>
+                  <option value="critica">Crítica</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <label class="small mb-0">Fecha venc.</label>
+                <input type="date" name="fecha_vencimiento" id="et_fv" class="form-control form-control-sm">
+              </div>
+              <div class="col-6">
+                <label class="small mb-0">Fecha planif.</label>
+                <input type="date" name="fecha_planificada" id="et_fp" class="form-control form-control-sm">
+              </div>
+                <div class="col-6">
+                  <label class="small mb-0">Proyecto</label>
+                  <select name="id_proyecto" id="et_proyecto" class="form-select form-select-sm"></select>
+                </div>
+            </div>
+            <label class="fw-semibold small mb-0">Asignados</label>
+            <select multiple size="5" name="asignados" id="et_asignados" class="form-select form-select-sm"></select>
+            <div class="text-muted small">Mantén Ctrl / Shift para selección múltiple.</div>
+            <div class="d-flex justify-content-end gap-2 mt-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+              <button class="btn btn-sm btn-soft-accent" type="submit">Guardar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+{% set footer_context = 'Calendario' %}
+{% include '_footer.html' with context %}
+<script src="{{ url_for('static', filename='js/sm-common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/sm-core.js') }}"></script>
+<script>
+(function(){
+  const grid=document.getElementById('weekGrid'); if(!grid) return;
+  const todayStr = new Date().toISOString().slice(0,10);
+  grid.querySelectorAll('.wk-task').forEach(t=>{ const fv=t.getAttribute('data-fv'); if(fv && fv < todayStr && t.getAttribute('data-estado')!=='completada'){ t.classList.add('cal-past-due'); if(!/Tarea vencida/.test(t.title||'')) t.title = (t.title||'') + ' (Tarea vencida)'; }});
+  (function(){
+    const grid=document.getElementById('weekGrid'); if(!grid) return; let dragging=null; let dragSource=null;
+    grid.addEventListener('dragstart', e=>{ const el=e.target.closest('.wk-task'); if(!el) return; dragging=el; dragSource=el.parentElement; el.classList.add('dragging'); e.dataTransfer.setData('text/plain', el.dataset.id); });
+    grid.addEventListener('dragend', ()=>{ if(dragging) dragging.classList.remove('dragging'); dragging=null; });
+    grid.querySelectorAll('.day-col').forEach(col=>{
+      col.addEventListener('dragover', e=>{ e.preventDefault(); col.classList.add('drop-target'); });
+      col.addEventListener('dragleave', ()=> col.classList.remove('drop-target'));
+    col.addEventListener('drop', e=>{ e.preventDefault(); col.classList.remove('drop-target'); if(!dragging) return; const container=col.querySelector('.overflow-auto'); container.appendChild(dragging); const dayDate=col.getAttribute('data-date'); const criterioEl=document.querySelector('#weekCriterionForm input[name=criterio]:checked'); const criterio=criterioEl?criterioEl.value:'vencimiento'; fetch('/calendar/api/drag-date', {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: dragging.dataset.id, date: dayDate, criterio})}).then(r=> r.ok?r.json():r.json().then(j=>Promise.reject(j))).then(res=>{ if(res){ if(res.fecha_vencimiento){ dragging.setAttribute('data-fv', res.fecha_vencimiento); } if(res.fecha_planificada){ dragging.setAttribute('data-fp', res.fecha_planificada); } const fv=dragging.getAttribute('data-fv'); if(fv){ const today=new Date().toISOString().slice(0,10); const isPast = fv < today && dragging.getAttribute('data-estado')!=='completada'; dragging.classList.toggle('cal-past-due', isPast); } } if(window.SMCore){ SMCore.recalcWeekTotal(); SMCore.balanceWeekHeights(); } }).catch(err=>{ if(err && err.error==='No se puede mover por criterio de creación'){ if(window.SMCore && window.SMCore.toast){ window.SMCore.toast('No puedes mover tareas con criterio Creación','warning'); } else alert('No puedes mover tareas con criterio Creación'); if(dragSource && dragging) dragSource.appendChild(dragging); } else { if(dragSource && dragging) dragSource.appendChild(dragging); } }); });
+    });
+  })();
+  (function(){
+    document.querySelectorAll('[data-bs-toggle=dropdown]').forEach(btn=>{
+      btn.addEventListener('click', e=>{
+        if(!window.bootstrap || !bootstrap.Dropdown){
+          e.preventDefault();
+          const menu=btn.nextElementSibling; if(!menu) return; menu.classList.toggle('show');
+          document.addEventListener('click', ev=>{ if(!btn.contains(ev.target) && !menu.contains(ev.target)){ menu.classList.remove('show'); } }, { once:true });
+        }
+      });
+    });
+  })();
+  (function(){
+    const grid=document.getElementById('weekGrid'); if(!grid) return;
+    function animateHeight(container, target){
+      const start = container.offsetHeight; container.style.height=start+'px'; void container.offsetHeight; container.style.height=target+'px';
+      container.addEventListener('transitionend', function te(){ container.style.height=''; container.removeEventListener('transitionend', te); });
+    }
+    function updateCounter(col){
+      const total = col.querySelector('.overflow-auto').dataset.total;
+      const counter = col.querySelector('.task-expand-bar .task-count'); if(!counter) return;
+      if(col.classList.contains('expanded')) counter.textContent = `${total} / ${total}`; else counter.textContent = `${Math.min(6,total)} / ${total}`;
+    }
+    grid.addEventListener('click', e=>{
+      const closeBtn=e.target.closest('.cell-close-expansion');
+      const toggleBtn=e.target.closest('.toggle-expand');
+      if(!closeBtn && !toggleBtn) return;
+      const col=(closeBtn||toggleBtn).closest('.day-col'); if(!col) return;
+      const container=col.querySelector('.overflow-auto');
+      const expanded=col.classList.contains('expanded');
+      if(expanded && (closeBtn||toggleBtn)){
+        const desired = (()=>{ const tasks=[...container.querySelectorAll('.wk-task')].filter(t=> +t.dataset.visibleIndex < 6); let h=0; tasks.slice(0,6).forEach(t=> h+=t.offsetHeight); const bar=container.querySelector('.task-expand-bar'); if(bar) h+=bar.offsetHeight+2; return h+4; })();
+        animateHeight(container, desired);
+        setTimeout(()=>{ col.classList.remove('expanded'); updateCounter(col); }, 10);
+        return;
+      }
+      if(!expanded && toggleBtn){
+        col.classList.add('expanded');
+        const fullH = container.scrollHeight; animateHeight(container, fullH); updateCounter(col);
+        const rect=col.getBoundingClientRect(); if(rect.bottom > window.innerHeight){ window.scrollBy({top: rect.bottom - window.innerHeight + 40, behavior:'smooth'}); }
+      }
+    });
+  })();
+  (function(){
+    const form=document.getElementById('weekCriterionForm'); if(!form) return;
+    function refresh(){
+      const val=form.querySelector('input[name=criterio]:checked')?.value;
+      form.querySelectorAll('label.btn').forEach(lb=>{
+        const forId=lb.getAttribute('for'); const inp=forId && document.getElementById(forId);
+        lb.classList.toggle('btn-active', inp && inp.checked);
+        lb.classList.toggle('btn-outline-secondary', !(inp && inp.checked));
+      });
+    }
+    refresh();
+    form.addEventListener('change', e=>{ if(e.target.name==='criterio'){ form.submit(); refresh(); }});
+    if(window.bootstrap && bootstrap.Tooltip){ [...form.querySelectorAll('[data-bs-toggle=tooltip]')].forEach(el=> new bootstrap.Tooltip(el)); }
+  })();
+})();
+(function(){
+   const grid=document.getElementById('weekGrid');
+   if(!grid) return;
+   
+   // Create Task Logic
+   grid.addEventListener('click', e=>{
+      const btn = e.target.closest('.btn-create-week'); if(!btn) return;
+      const dateStr = btn.getAttribute('data-date');
+      const form = document.getElementById('createTaskForm');
+      if(form){ form.reset(); }
+      if(window.__setPlannedDate){ window.__setPlannedDate(dateStr); }
+      else { const p=document.getElementById('tf_fecha_planif'); if(p){ p.value=dateStr; p.dispatchEvent(new Event('change')); } }
+      const msg = document.getElementById('createMsg'); if(msg){ msg.innerHTML=''; }
+      const modalEl = document.getElementById('createModal');
+      if(window.bootstrap && bootstrap.Modal){ new bootstrap.Modal(modalEl).show(); }
+   });
+
+   const createForm = document.getElementById('createTaskForm');
+   if(createForm){
+       const msg = document.getElementById('createMsg');
+       const selProyecto = document.getElementById('tf_proyecto');
+       fetch('/api/proyectos').then(r=> r.ok?r.json():[]).then(list=>{
+         if(Array.isArray(list)){
+           selProyecto.innerHTML = list.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('');
+         }
+       });
+       createForm.addEventListener('submit', e=>{
+          e.preventDefault();
+          const submitBtn = createForm.querySelector('button[type=submit], button:not([type])');
+          const fd = new FormData(createForm);
+          const data = Object.fromEntries(fd.entries());
+          const selAsig = createForm.querySelector('#tf_asignados');
+          if(selAsig){ data.asignados = Array.from(selAsig.selectedOptions).map(o=>o.value); }
+          if(!data.titulo || !data.titulo.trim()){
+            if(msg) msg.innerHTML='<div class="alert alert-warning py-1 mb-2">Título requerido</div>';
+            return;
+          }
+          if(submitBtn) { submitBtn.disabled = true; submitBtn.textContent='Creando...'; }
+          fetch('/api/tareas', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data)})
+            .then(async r=>{ if(!r.ok){ let t; try{ t=await r.json(); }catch(_){ } throw new Error(t && t.error || ('Error '+r.status)); } return r.json(); })
+            .then(j=>{ window.location.reload(); })
+            .catch(err=>{ if(msg) msg.innerHTML=`<div class='alert alert-danger py-1 mb-2'>${err.message}</div>`; })
+            .finally(()=>{ if(submitBtn){ submitBtn.disabled=false; submitBtn.textContent='Crear'; } });
+       });
+   }
+
+   // Edit Task Logic
+   const editModalEl=document.getElementById('editModal');
+   const editForm=document.getElementById('editTaskForm');
+   const selUsuarios=document.getElementById('et_asignados');
+   const editMsg=document.getElementById('editMsg');
+   let usuariosCache=null;
+   
+   async function cargarUsuarios(){
+     if(usuariosCache) return usuariosCache;
+     const r=await fetch('/api/usuarios');
+     if(!r.ok) return [];
+     usuariosCache=await r.json();
+     return usuariosCache;
+   }
+
+   async function abrirEdicion(id){
+     if(editMsg) editMsg.innerHTML='';
+     editForm.reset();
+     document.getElementById('et_id').value=id;
+     const [usuarios, tareaResp] = await Promise.all([
+       cargarUsuarios(),
+       fetch(`/api/tareas/${id}`).then(r=>{ if(!r.ok) throw new Error('No se pudo cargar'); return r.json(); })
+     ]);
+     selUsuarios.innerHTML='';
+     usuarios.forEach(u=>{
+       const opt=document.createElement('option');
+       opt.value=u.id; opt.textContent=`${u.nombre} (${u.email})`;
+       selUsuarios.appendChild(opt);
+     });
+     const t=tareaResp.tarea;
+     document.getElementById('et_titulo').value=t.titulo;
+     document.getElementById('et_descripcion').value=t.descripcion||'';
+     document.getElementById('et_prioridad').value=t.prioridad||'media';
+     document.getElementById('et_fv').value=(t.fecha_vencimiento||'')?.substring(0,10);
+     document.getElementById('et_fp').value=(t.fecha_planificada||'')?.substring(0,10);
+     const selP = document.getElementById('et_proyecto');
+     if(selP && selP.options.length===0){
+       try{ const pr = await fetch('/api/proyectos').then(r=> r.ok?r.json():[]);
+         selP.innerHTML = pr.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('');
+       }catch(_){ }
+     }
+     if(selP){
+       const idProj = t.id_proyecto || t.idProyecto || t.proyecto_id;
+       if(idProj){ [...selP.options].forEach(o=>{ if(+o.value===+idProj) o.selected=true; }); }
+     }
+     (tareaResp.asignados||[]).forEach(uid=>{
+       const opt=[...selUsuarios.options].find(o=>+o.value===+uid); if(opt) opt.selected=true;
+     });
+     if(window.bootstrap && bootstrap.Modal){ new bootstrap.Modal(editModalEl).show(); }
+   }
+
+   grid.addEventListener('dblclick', e=>{
+     const el=e.target.closest('.wk-task'); if(!el) return;
+     e.stopPropagation();
+     abrirEdicion(el.dataset.id).catch(err=>{ });
+   });
+
+   if(editForm){
+       editForm.addEventListener('submit', e=>{
+         e.preventDefault();
+         const id=document.getElementById('et_id').value;
+         const titulo=document.getElementById('et_titulo').value.trim();
+         if(!titulo){ if(editMsg) editMsg.innerHTML='<div class="alert alert-warning py-1 mb-2">Título requerido</div>'; return; }
+         const descripcion=document.getElementById('et_descripcion').value;
+         const asignados=[...selUsuarios.selectedOptions].map(o=>o.value);
+         const prioridad=document.getElementById('et_prioridad').value;
+         const fecha_vencimiento=document.getElementById('et_fv').value||null;
+         const fecha_planificada=document.getElementById('et_fp').value||null;
+         const id_proyecto=document.getElementById('et_proyecto').value||null;
+         fetch(`/api/tareas/${id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({titulo, descripcion, asignados, prioridad, fecha_vencimiento, fecha_planificada, id_proyecto})})
+           .then(r=> r.ok?r.json():Promise.reject())
+           .then(()=>{ window.location.reload(); })
+           .catch(()=>{ if(editMsg) editMsg.innerHTML='<div class="alert alert-danger py-1 mb-2">Error guardando cambios</div>'; });
+       });
+   }
+})();
+</script>
+</body>
+</html>

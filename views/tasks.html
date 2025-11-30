@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SoftManage - Mis Tareas</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/logo.png') }}">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='images/logo.png') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-GLhlTQ8iRABdZLl6O3oVMWSktQOp6b7In1Zl3/Jr59b6EGGoI1aFkw7cmDA6j6gD" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js" integrity="sha384-w76AqPfDkMBDXo30jS1Sgez6pr3x5MlQ1ZAGC+nuZB+EYdgRZgiwxhTBTkF7CXvN" crossorigin="anonymous"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/softmanage.css') }}">
+        <style>
+            .editable-title, .editable-desc { cursor: pointer; position: relative; }
+            .editable-title .edit-indicator, .editable-desc .edit-indicator { opacity: .15; transition: opacity .18s; font-size:.8rem; }
+            .editable-title:hover .edit-indicator, .editable-desc:hover .edit-indicator { opacity: .85; }
+            .editable-inline-focus { outline: 2px dashed var(--sm-accent, #0d6efd); outline-offset:2px; }
+            /* Garantizar que el dropdown del usuario se muestre por encima de otros elementos */
+            .navbar .dropdown-menu { z-index:2000; }
+        </style>
+</head>
+<body class="d-flex flex-column min-vh-100" id="panelBody" style="padding-top:60px;">
+    {% set nav_config = {
+        'show_csv': True,
+        'csv_href': url_for('export_csv', estado=estado_actual, project=project_actual, q=q or None, user=target_user_param or None, view_all='1' if view_all_flag else None, prioridad=prioridad_actual or None, show_completed='1' if show_completed_flag else None, order=order or None),
+        'show_ui_scale': True,
+        'show_sidebar_toggle': True,
+        'footer_context': 'Panel'
+    } %}
+    {% include '_navbar.html' with context %}
+
+    <div id="sidebarBackdrop"></div>
+    <div class="container-fluid flex-grow-1">
+        <div class="row">
+            <aside class="col-12 col-md-3 col-xl-2 border-end bg-white py-3 sm-sidebar-fixed">
+                <div class="d-flex justify-content-between align-items-center mb-3 gap-1">
+                    <h6 class="text-uppercase small mb-0 text-muted">Tareas</h6>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-sm-soft" data-bs-toggle="modal" data-bs-target="#task-modal" title="Nueva tarea">+</button>
+                    </div>
+                </div>
+                <div class="list-group list-group-flush mb-4 small">
+                    <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {% if not estado_actual and not project_actual %}active{% endif %}" href="{{ url_for('panel', q=q or None) }}" title="Total de tareas (estable, ignora selección de estado)">
+                        <span>Todas</span>
+                        <span class="badge bg-light text-dark border">{{ all_total or total_rows }}</span>
+                    </a>
+                    {% for e in estados %}
+                    {% set cnt = state_counts.get(e, 0) if state_counts else None %}
+                    <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {% if estado_actual==e %}active{% endif %}" href="{{ url_for('panel', estado=e, q=q or None) }}">
+                        <span>{{ e.replace('_',' ').title() }}</span>
+                        {% if cnt is not none %}<span class="badge bg-light text-dark border">{{ cnt }}</span>{% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+                <div class="mb-4 small">
+                    {% if session.get('role') in ('administrador','responsable') %}
+                    <div class="mb-3">
+                        <h6 class="text-uppercase small text-muted mb-1">Usuarios</h6>
+                        <form method="get" class="d-flex flex-column gap-1">
+                            {# Preservar filtros existentes #}
+                            {% if estado_actual %}<input type="hidden" name="estado" value="{{ estado_actual }}">{% endif %}
+                            {% if project_actual %}<input type="hidden" name="project" value="{{ project_actual }}">{% endif %}
+                            {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+                            {% if order %}<input type="hidden" name="order" value="{{ order }}">{% endif %}
+                            {% if prioridad_actual %}<input type="hidden" name="prioridad" value="{{ prioridad_actual }}">{% endif %}
+                            {% if show_completed_flag %}<input type="hidden" name="show_completed" value="1">{% endif %}
+                            {% if page_size %}<input type="hidden" name="page_size" value="{{ page_size }}">{% endif %}
+                            <select name="user" class="form-select form-select-sm" onchange="this.form.submit()" title="Filtrar por usuario">
+                                <option value="">(Sólo yo)</option>
+                                <option value="all" {% if target_user_param=='all' %}selected{% endif %}>Todos</option>
+                                {% for u in users %}
+                                <option value="{{ u.id }}" {% if target_user_param and target_user_param|int == u.id %}selected{% endif %}>{{ u.nombre }} ({{ u.total }})</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                        <div class="form-text small mt-1">{% if session['role'] in ['administrador','responsable'] %}Podrás editarlas{% endif %}</div>
+                    </div>
+                    {% endif %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="text-uppercase small text-muted mb-0">Proyectos</h6>
+                        {% if session.get('role') in ('administrador','responsable') %}
+                        <div class="btn-group btn-group-sm">
+                            <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#project-modal" title="Nuevo proyecto">+</button>
+                            <a class="btn btn-outline-secondary" href="{{ url_for('admin_projects') }}" title="Gestionar proyectos">⚙</a>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="list-group list-group-flush">
+                        <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {% if not project_actual and not estado_actual %}active{% endif %}" href="{{ url_for('panel', user=target_user_param or None, q=q or None) }}">
+                            <span>Todos</span>
+                        </a>
+                        {% for p in proj_counts %}
+                                <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {% if project_actual and project_actual|int == p.id %}active{% endif %}"
+                                    href="{{ url_for('panel', project=p.id, user=target_user_param or None, q=q or None) }}">
+                            <span>{{ p.nombre }}</span>
+                            <span class="badge bg-light text-dark border">{{ p.total }}</span>
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% if session.get('role') in ('administrador','responsable') %}
+                <div class="small">
+                    <h6 class="text-uppercase small text-muted">Administración</h6>
+                    <a href="{{ url_for('user_form') }}" class="btn btn-outline-secondary btn-sm w-100 mb-2">Nuevo usuario</a>
+                    <a href="{{ url_for('admin_users') }}" class="btn btn-outline-secondary btn-sm w-100">Listado usuarios</a>
+                </div>
+                {% endif %}
+            </aside>
+
+            <main class="col-12 col-md-9 col-xl-10 py-4">
+                <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                    <h4 class="mb-0">Mis tareas</h4>
+                    <button type="button" id="desktopAsideToggle" class="btn btn-sm btn-outline-secondary sidebar-collapse-btn d-none d-lg-inline-flex align-items-center" title="Mostrar/ocultar panel lateral" style="gap:.35rem;">
+                        <span class="lbl-hide">Ocultar panel</span>
+                        <span class="lbl-show">Mostrar panel</span>
+                    </button>
+                    <form method="get" class="d-flex align-items-center gap-1" role="search" id="taskSearchForm">
+                        {% if estado_actual %}<input type="hidden" name="estado" value="{{ estado_actual }}">{% endif %}
+                        {% if project_actual %}<input type="hidden" name="project" value="{{ project_actual }}">{% endif %}
+                        {% if order %}<input type="hidden" name="order" value="{{ order }}">{% endif %}
+                        {% if prioridad_actual %}<input type="hidden" name="prioridad" value="{{ prioridad_actual }}">{% endif %}
+                        {% if show_completed_flag %}<input type="hidden" name="show_completed" value="1">{% endif %}
+                        {% if target_user_param %}<input type="hidden" name="user" value="{{ target_user_param }}">{% endif %}
+                        <input type="hidden" name="page_size" value="{{ page_size }}">
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control" name="q" id="taskSearchInput" placeholder="Buscar título..." value="{{ q }}" aria-label="Buscar por título" autocomplete="off">
+                            {% if q %}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('panel', estado=estado_actual or None, project=project_actual or None, order=order or None, prioridad=prioridad_actual or None, show_completed= '1' if show_completed_flag else None) }}" title="Limpiar búsqueda">✕</a>
+                            {% endif %}
+                            <button class="btn btn-outline-primary" type="submit">Buscar</button>
+                        </div>
+                    </form>
+                    {% if not estado_actual and not project_actual %}
+                    <form method="get" class="d-flex align-items-center gap-1 small border rounded px-2 py-1 bg-light">
+                        <input type="hidden" name="order" value="{{ order }}">
+                        <input type="hidden" name="page_size" value="{{ page_size }}">
+                        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+                        {% if prioridad_actual %}<input type="hidden" name="prioridad" value="{{ prioridad_actual }}">{% endif %}
+                        {% if target_user_param %}<input type="hidden" name="user" value="{{ target_user_param }}">{% endif %}
+                        <label class="d-flex align-items-center gap-1 mb-0">
+                            <input type="checkbox" name="show_completed" value="1" onchange="this.form.submit()" {% if show_completed_flag %}checked{% endif %}>
+                            <span class="text-muted">Completadas</span>
+                        </label>
+                    </form>
+                    {% endif %}
+                    <form method="get" class="d-flex align-items-center gap-2">
+                        {% if estado_actual %}<input type="hidden" name="estado" value="{{ estado_actual }}">{% endif %}
+                        {% if project_actual %}<input type="hidden" name="project" value="{{ project_actual }}">{% endif %}
+                        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+                        {% if target_user_param %}<input type="hidden" name="user" value="{{ target_user_param }}">{% endif %}
+                        <input type="hidden" name="page_size" value="{{ page_size }}">
+                        <label class="small text-muted">Orden</label>
+                        <select name="order" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="prioridad_desc" {% if order=='prioridad_desc' %}selected{% endif %}>Prioridad ↓</option>
+                            <option value="prioridad_asc" {% if order=='prioridad_asc' %}selected{% endif %}>Prioridad ↑</option>
+                            <option value="fecha_desc" {% if order=='fecha_desc' %}selected{% endif %}>Fecha nueva</option>
+                            <option value="fecha_asc" {% if order=='fecha_asc' %}selected{% endif %}>Fecha antigua</option>
+                            <option value="titulo_asc" {% if order=='titulo_asc' %}selected{% endif %}>Título A-Z</option>
+                            <option value="titulo_desc" {% if order=='titulo_desc' %}selected{% endif %}>Título Z-A</option>
+                        </select>
+                    </form>
+                    <form method="get" class="d-flex align-items-center gap-1 ms-auto">
+                        {% if estado_actual %}<input type="hidden" name="estado" value="{{ estado_actual }}">{% endif %}
+                        {% if project_actual %}<input type="hidden" name="project" value="{{ project_actual }}">{% endif %}
+                        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+                        {% if order %}<input type="hidden" name="order" value="{{ order }}">{% endif %}
+                        {% if prioridad_actual %}<input type="hidden" name="prioridad" value="{{ prioridad_actual }}">{% endif %}
+                        {% if target_user_param %}<input type="hidden" name="user" value="{{ target_user_param }}">{% endif %}
+                        <label for="pageSize" class="small text-muted me-1">Por página</label>
+                        <select id="pageSize" name="page_size" class="form-select form-select-sm" onchange="this.form.submit()">
+                            {% for opt in [6,12,24,36,48,60,100] %}
+                            <option value="{{ opt }}" {% if page_size==opt %}selected{% endif %}>{{ opt }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                    <form method="get" class="d-flex align-items-center gap-2">
+                        {% if estado_actual %}<input type="hidden" name="estado" value="{{ estado_actual }}">{% endif %}
+                        {% if project_actual %}<input type="hidden" name="project" value="{{ project_actual }}">{% endif %}
+                        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+                        {% if order %}<input type="hidden" name="order" value="{{ order }}">{% endif %}
+                        {% if target_user_param %}<input type="hidden" name="user" value="{{ target_user_param }}">{% endif %}
+                        <input type="hidden" name="page_size" value="{{ page_size }}">
+                        <label class="small text-muted">Prioridad</label>
+                        <select name="prioridad" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">Todas</option>
+                            {% for pr in ['baja','media','alta','critica'] %}
+                            <option value="{{ pr }}" {% if prioridad_actual==pr %}selected{% endif %}>{{ pr.title() }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                </div>
+
+                {% if not tasks %}
+                <div class="text-center py-5 empty-state">
+                    <p class="mb-2 fw-semibold">No hay tareas en esta vista.</p>
+                    <button class="btn btn-sm-soft" data-bs-toggle="modal" data-bs-target="#task-modal">Crear la primera</button>
+                </div>
+                {% else %}
+             <div class="row g-3" id="task-cards"
+                 data-estado="{{ estado_actual or '' }}"
+                 data-project="{{ project_actual or '' }}"
+                 data-prioridad="{{ prioridad_actual or '' }}"
+                 data-show-completed="{{ '1' if show_completed_flag else '0' }}"
+                 data-order="{{ order }}"
+                 data-view-all="{{ '1' if view_all_flag else '0' }}"
+                 data-user-filter="{{ target_user_param or '' }}"
+                 data-page-size="{{ page_size }}"
+             >
+                    {% for task in tasks %}
+                    <div class="col-12 col-sm-6 col-lg-4 col-xxl-3">
+                        <div class="task-card h-100" data-task-status="{{ task.status }}" data-task-id="{{ task.id }}" data-owner-email="{{ task.user_email }}">
+                            <header class="mb-1 d-flex justify-content-between align-items-start">
+                                <span class="me-2 editable-title" title="Doble click para editar título">{{ task.title }} <span class="edit-indicator text-muted">✎</span>
+                                    {% if task.fecha_planificada or task.fecha_cierre %}
+                                      <br>
+                                      <small>
+                                        {% if task.fecha_planificada %}<span class="badge bg-info-subtle text-dark border" title="Fecha planificada">Plan {{ task.fecha_planificada }}</span>{% endif %}
+                                        {% if task.fecha_cierre %}
+                                            {# Comparación segura: ambos ya vienen como date (normalizados en backend); fallback si fueran datetime #}
+                                            {% set _fp = task.fecha_planificada if not (task.fecha_planificada and task.fecha_planificada.__class__.__name__=='datetime') else task.fecha_planificada.date() %}
+                                            {% set _fc = task.fecha_cierre if not (task.fecha_cierre and task.fecha_cierre.__class__.__name__=='datetime') else task.fecha_cierre.date() %}
+                                            {% set on_time = (_fp and _fc and _fc <= _fp) %}
+                                            <span class="badge {% if on_time %}bg-success-subtle text-dark border{% else %}bg-danger-subtle text-dark border{% endif %}" title="Fecha cierre">Cierre {{ task.fecha_cierre }}</span>
+                                            {% if task.fecha_planificada %}
+                                                {% set diff_days = (task.fecha_cierre - task.fecha_planificada).days %}
+                                                {% if diff_days > 0 %}<span class="badge bg-danger text-light" title="Retraso">+{{ diff_days }}d</span>{% elif diff_days == 0 %}<span class="badge bg-primary-subtle text-dark border" title="A tiempo">OK</span>{% else %}<span class="badge bg-success text-light" title="Antes de lo planificado">{{ diff_days }}d</span>{% endif %}
+                                            {% endif %}
+                                        {% endif %}
+                                      </small>
+                                    {% endif %}
+                                </span>
+                                <span class="badge bg-secondary-subtle text-dark border small text-uppercase" title="Prioridad">{{ task.priority }}</span>
+                            </header>
+                            <div class="small text-muted mb-2 editable-desc" title="Doble click para editar descripción" style="min-height:2.2em;">{{ task.description or '—' }} <span class="edit-indicator text-muted">✎</span></div>
+                            <div class="small mb-2">
+                                {% if task.project %}
+                                <span class="badge bg-primary-subtle text-dark border me-1" title="Proyecto">{{ task.project }}</span>
+                                {% endif %}
+                                {% if task.user_name %}
+                                <span class="badge bg-info-subtle text-dark border" title="Asignado a">{{ task.user_name }}</span>
+                                {% endif %}
+                                {% if task.due_date %}
+                                <span class="badge border-0 due-badge {% if task.overdue %}due-over{% else %}due-ok{% endif %}" title="Vence">Vence {{ task.due_date }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="badge rounded-pill bg-light text-dark border" data-status="{{ task.status }}">{{ task.status.replace('_',' ') }}</span>
+                            </div>
+                            {% set can_edit_task = (session['role'] in ['administrador','responsable']) or (task.user_email and session.get('role')=='empleado' and task.user_email == session.get('email')) or (not view_all_flag) %}
+                            <form class="small mb-3" action="/update-task/{{task.id}}" method="post" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}data-readonly="1" onsubmit="return false;"{% endif %}>
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-6">
+                                        <select name="estado" class="form-select form-select-sm" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}disabled{% endif %}>
+                                            <option value="">Estado…</option>
+                                            {% for e in estados %}
+                                            <option value="{{e}}">{{ e.replace('_',' ') }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-6">
+                                        <select name="prioridad" class="form-select form-select-sm" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}disabled{% endif %}>
+                                            <option value="">Prioridad…</option>
+                                            <option value="baja">baja</option>
+                                            <option value="media">media</option>
+                                            <option value="alta">alta</option>
+                                            <option value="critica">crítica</option>
+                                        </select>
+                                    </div>
+                                    {% if users %}
+                                    <div class="col-6">
+                                        <select name="user_id" class="form-select form-select-sm" title="Asignar usuario" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}disabled{% endif %}>
+                                            <option value="">Usuario…</option>
+                                            {% for u in users %}
+                                            <option value="{{u.id}}">{{ u.nombre }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    {% endif %}
+                                    {% if proyectos %}
+                                    <div class="col-6">
+                                        <select name="project_id" class="form-select form-select-sm" title="Mover a proyecto" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}disabled{% endif %}>
+                                            <option value="">Proyecto…</option>
+                                            {% for p in proyectos %}
+                                            <option value="{{p.id}}">{{ p.nombre }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    {% endif %}
+                                    <div class="col-12 d-flex justify-content-end">
+                                        <button class="btn btn-sm btn-outline-primary" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}disabled{% endif %}>Actualizar</button>
+                                    </div>
+                                </div>
+                            </form>
+                            <footer class="d-flex justify-content-between align-items-center small text-muted mt-auto">
+                                <time datetime="{{ task.date_task }}">{{ task.date_task }}</time>
+                                <div class="btn-group btn-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-hist-btn data-task-id="{{task.id}}" title="Ver historial">Hist</button>
+                                <form action="/delete-task" method="POST" class="m-0" {% if view_all_flag and session['role']=='empleado' and task.user_email != session.get('email') %}style="display:none;"{% endif %} onsubmit="return confirm('¿Eliminar tarea?');">
+                                    <input type="hidden" value="{{task.id}}" name="id">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Eliminar</button>
+                                </form>
+                                </div>
+                            </footer>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {# Paginación integrada dentro del main para que su altura cuente en la columna y el aside se extienda #}
+                <div class="pb-2 pt-4" id="taskPaginationWrapper">
+                    {% if pages > 1 %}
+                    <nav aria-label="Paginación tareas" class="mb-3">
+                        <ul class="pagination pagination-sm mb-0 justify-content-center">
+                            <li class="page-item {% if page == 1 %}disabled{% endif %}">
+                                <a class="page-link" href="{{ url_for('panel', page=page-1 if page>1 else 1, estado=estado_actual or None, project=project_actual or None, q=q or None, page_size=page_size) }}">«</a>
+                            </li>
+                            {% for p in range(1, pages+1) %}
+                            {% if p == page or (p <= 2) or (p > pages-2) or (p >= page-1 and p <= page+1) %}
+                            <li class="page-item {% if p==page %}active{% endif %}"><a class="page-link" href="{{ url_for('panel', page=p, estado=estado_actual or None, project=project_actual or None, q=q or None, page_size=page_size) }}">{{ p }}</a></li>
+                            {% elif p == 3 and page > 4 %}
+                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                            {% elif p == pages-2 and page < pages-3 %}
+                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                            {% endif %}
+                            {% endfor %}
+                            <li class="page-item {% if page == pages %}disabled{% endif %}">
+                                <a class="page-link" href="{{ url_for('panel', page=page+1 if page<pages else pages, estado=estado_actual or None, project=project_actual or None, q=q or None, page_size=page_size) }}">»</a>
+                            </li>
+                        </ul>
+                        <div class="small text-muted mt-2 text-center">Mostrando página {{ page }} de {{ pages }} ({{ total_rows }} tareas filtradas)</div>
+                    </nav>
+                    {% endif %}
+                </div>
+            </main>
+        </div>
+    </div>
+
+
+
+        <div class="modal fade" id="task-modal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Nueva tarea</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="taskModalMsg" class="small"></div>
+                        <form id="panelCreateTaskForm" class="small d-flex flex-column" autocomplete="off">
+                            {% include '_task_form_fields.html' %}
+                            <button class="btn btn-sm btn-soft-accent mt-3" type="submit">Crear</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <div class="modal fade" id="project-modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h1 class="modal-title fs-5">Nuevo proyecto</h1>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form action="/new-project" method="post">
+                        <label>Nombre</label>
+                        <input type="text" class="form-control mb-3" name="nombre" required>
+                        <label>Categoría (opcional)</label>
+                        <input type="text" class="form-control mb-3" name="categoria">
+                        <button class="btn btn-sm-soft w-100">Crear</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="user-modal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+            <h1 class="modal-title fs-5" id="exampleModalLabel">Nuevo usuario</h1>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+             <form action="/new-user" method="post">
+                <div class="row">
+                    <div class="col-6">
+                        <label>Nombre</label>
+                        <input type="text" class="form-control mb-3" name="name">
+                    </div>
+                    <div class="col-6">
+                        <label>Apellidos</label>
+                        <input type="text" class="form-control mb-3" name="surnames">
+                    </div>
+                </div>
+                <label>Email</label>
+                <input type="email" class="form-control mb-3" name="email">
+                <label>Contraseña</label>
+                <input type="password" class="form-control mb-3" name="password">
+                <button type="submit" class="btn btn-primary w-100">Guardar</button>
+             </form>
+            </div>
+        </div>
+        </div>
+    </div>
+    
+<script src="{{ url_for('static', filename='js/sm-core.js') }}"></script>
+<script>
+            
+            (function(){
+                        const input = document.getElementById('taskSearchInput');
+                        const cards = document.getElementById('task-cards');
+                        let timer=null; let lastQuery = input? input.value.trim():'';
+                        function buildParams(q){
+                            const p = new URLSearchParams();
+                            if(q) p.set('q', q);
+                            const estado = cards.getAttribute('data-estado'); if(estado) p.set('estado', estado);
+                            const project = cards.getAttribute('data-project'); if(project) p.set('project', project);
+                            const prioridad = cards.getAttribute('data-prioridad'); if(prioridad) p.set('prioridad', prioridad);
+                            const sc = cards.getAttribute('data-show-completed'); if(sc==='1') p.set('show_completed','1');
+                            const order = cards.getAttribute('data-order'); if(order) p.set('order', order);
+                            const viewAll = cards.getAttribute('data-view-all'); if(viewAll==='1') p.set('view_all','1');
+                            const userFilter = cards.getAttribute('data-user-filter'); if(userFilter) p.set('user', userFilter);
+                            const pageSize = cards.getAttribute('data-page-size'); if(pageSize) p.set('page_size', pageSize);
+                            return p.toString();
+                        }
+                        function highlight(q){
+                            if(!q){ return; }
+                            const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'ig');
+                            cards.querySelectorAll('.editable-title').forEach(el=>{
+                                const txt = el.textContent.trim();
+                                el.innerHTML = txt.replace(re, m=>`<mark>${m}</mark>`) + " <span class='edit-indicator text-muted'>✎</span>";
+                            });
+                        }
+                        function fetchTasks(q){
+                            const qs = buildParams(q);
+                            cards.classList.add('opacity-50');
+                            fetch('/api/panel/task-cards?'+qs).then(r=> r.json()).then(data=>{
+                                cards.innerHTML = data.html;
+                                highlight(q);
+                            }).catch(()=>{ }).finally(()=>{ cards.classList.remove('opacity-50'); });
+                        }
+                        if(input){
+                            input.addEventListener('input', ()=>{
+                                const q = input.value.trim();
+                                if(q === lastQuery) return; lastQuery=q;
+                                clearTimeout(timer); timer = setTimeout(()=> fetchTasks(q), 300);
+                            });
+                            input.form && input.form.addEventListener('submit', e=>{ e.preventDefault(); fetchTasks(input.value.trim()); });
+                        }
+                    })();
+            (function(){
+                const container = document.getElementById('task-cards');
+                if(!container) return;
+                function makeEditable(el, field){
+                    const card = el.closest('.task-card');
+                    if(!card) return; const id = card.getAttribute('data-task-id');
+                    const original = el.textContent.trim();
+                    const isDesc = field==='descripcion';
+                    const input = document.createElement(isDesc?'textarea':'input');
+                    input.className = 'form-control form-control-sm';
+                    if(isDesc){ input.rows = 3; }
+                    input.value = (original === '—' ? '' : original);
+                    el.replaceWith(input);
+                    input.focus();
+                    let saving=false;
+                    function save(){
+                        if(saving) return; saving=true;
+                        const nuevo = input.value.trim();
+                            if(!nuevo && field==='titulo'){ alert('Título requerido'); saving=false; return; }
+                        fetch(`/api/tareas/${id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({[field]: nuevo})})
+                            .then(r=> r.ok?r.json():Promise.reject())
+                            .then(()=>{
+                                  const span = document.createElement('span');
+                                  span.className = isDesc? 'small text-muted mb-2 editable-desc':'me-2 editable-title';
+                                  const baseText = nuevo || (isDesc? '—':'(sin título)');
+                                  span.innerHTML = `${baseText} <span class="edit-indicator text-muted">✎</span>`;
+                                  span.title = isDesc? 'Doble click para editar descripción':'Doble click para editar título';
+                                input.replaceWith(span);
+                            })
+                            .catch(()=>{ alert('Error guardando'); saving=false; })
+                    }
+                    input.addEventListener('blur', save);
+                    input.addEventListener('keydown', e=>{
+                        if(!isDesc && e.key==='Enter'){ e.preventDefault(); save(); }
+                        if(e.key==='Escape'){ input.blur(); }
+                    });
+                }
+                const viewAll = "{{ '1' if view_all_flag else '0' }}" === '1';
+                const role = "{{ session['role'] }}";
+                const sessionEmail = "{{ session.get('email','') }}";
+                container.addEventListener('dblclick', e=>{
+                    const titleEl = e.target.closest('.editable-title');
+                    if(titleEl){
+                        const card = titleEl.closest('.task-card');
+                        if(viewAll && role==='empleado' && card && card.getAttribute('data-owner-email') !== sessionEmail){ return; }
+                        makeEditable(titleEl, 'titulo'); return; }
+                    const descEl = e.target.closest('.editable-desc');
+                    if(descEl){
+                        const card = descEl.closest('.task-card');
+                        if(viewAll && role==='empleado' && card && card.getAttribute('data-owner-email') !== sessionEmail){ return; }
+                        makeEditable(descEl, 'descripcion'); return; }
+                });
+            })();
+            (function(){
+            })();
+
+        (function(){
+            const form = document.getElementById('panelCreateTaskForm');
+            if(!form) return; const msg = document.getElementById('taskModalMsg');
+            const selProyecto = document.getElementById('tf_proyecto');
+            fetch('/api/proyectos').then(r=> r.ok?r.json():[]).then(list=>{ if(Array.isArray(list)){ selProyecto.innerHTML = list.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join(''); } });
+            form.addEventListener('submit', e=>{
+                e.preventDefault();
+            const fd = new FormData(form);
+            const data = Object.fromEntries(fd.entries());
+            const selAsig = form.querySelector('#tf_asignados');
+            if(selAsig){ data.asignados = Array.from(selAsig.selectedOptions).map(o=>o.value); }
+                if(!data.titulo || !data.titulo.trim()){
+                    if(msg) msg.innerHTML='<div class="alert alert-warning py-1 mb-2">Título requerido</div>'; return;
+                }
+                fetch('/api/tareas', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data)})
+                    .then(async r=>{ if(!r.ok){ let t; try{ t=await r.json(); }catch(_){ } throw new Error(t && t.error || ('Error '+r.status)); } return r.json(); })
+                    .then(()=> window.location.reload())
+                    .catch(err=>{ if(msg) msg.innerHTML = `<div class='alert alert-danger py-1 mb-2'>${err.message}</div>`; });
+            });
+        })();
+        (function(){
+            let modalEl; let currentTaskId=null, currentOffset=0, currentLimit=50, currentTipo='';
+            const ICONS = {comentario:'💬', creacion:'🆕', actualizacion:'✏️', finalizacion:'✅', cambio_estado:'🔄', cambio_prioridad:'⚖️', reasignacion:'👥', cambio_proyecto:'📁'};
+            const ROLE = '{{ session.get("role") }}';
+            const USER_ID = parseInt("{{ session.get('user_id') or 0 }}", 10);
+            function buildModal(){
+                if(modalEl) return modalEl;
+                modalEl = document.createElement('div');
+                modalEl.className='modal fade';
+                modalEl.id='historyModal';
+                modalEl.tabIndex=-1;
+                modalEl.innerHTML = `\n<div class="modal-dialog modal-dialog-scrollable modal-xl">\n  <div class="modal-content">\n    <div class="modal-header">\n      <h5 class="modal-title">Historial tarea <span id='histTaskId' class='text-muted'></span></h5>\n      <div class="d-flex gap-2">\n        <a class='btn btn-sm btn-outline-secondary' id='histCsvBtn' target='_blank' rel='noopener'>CSV</a>\n        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>\n      </div>\n    </div>\n    <div class="modal-body small">\n      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">\n        <select id="histFilterTipo" class="form-select form-select-sm w-auto">\n          <option value="">Todos</option>\n          <option value="comentario">Comentarios</option>\n          <option value="creacion">Creación</option>\n          <option value="actualizacion">Actualización</option>\n          <option value="finalizacion">Finalización</option>\n          <option value="cambio_estado">Cambio estado</option>\n          <option value="cambio_prioridad">Cambio prioridad</option>\n          <option value="reasignacion">Reasignación</option>\n          <option value="cambio_proyecto">Cambio proyecto</option>\n        </select>\n        <button type="button" class="btn btn-sm btn-outline-primary" id="histReloadBtn">Recargar</button>\n        <div class='ms-auto small text-muted' id='histPagingInfo'></div>\n      </div>\n      <div id="historyModalBody" class="mb-3">Cargando...</div>\n      <form id="histCommentForm" class="d-flex gap-2">\n        <input type="text" class="form-control form-control-sm" name="comentario" placeholder="Añadir comentario..." maxlength="500" required>\n        <button class="btn btn-sm btn-soft-accent">Enviar</button>\n      </form>\n      <div class='form-text mt-2'>Puedes eliminar tus comentarios; administradores / responsables cualquier registro.</div>\n    </div>\n    <div class="modal-footer">\n      <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>\n    </div>\n  </div>\n</div>`;
+                document.body.appendChild(modalEl);
+                return modalEl;
+            }
+            function rowHTML(ev){
+                const canDelete = (['administrador','responsable'].includes(ROLE)) || (ev.autor_id && ev.autor_id===USER_ID && ev.tipo==='comentario');
+                const delBtn = canDelete? `<button data-del='${ev.id}' class='btn btn-sm btn-outline-danger ms-2'>X</button>`:'';
+                const autor = ev.autor_nombre? `<span class='text-muted'> · ${ev.autor_nombre}</span>`:'';
+                return `<li class='list-group-item d-flex justify-content-between align-items-start gap-2'>
+                    <div><span class='me-1'>${ICONS[ev.tipo]||'•'}</span><span class='badge bg-light text-dark border me-2 text-uppercase'>${ev.tipo}</span><span>${ev.descripcion||''}</span>${autor}<br><small class='text-muted'>${ev.creado_en}</small></div>
+                    <div>${delBtn}</div>
+                </li>`;
+            }
+            function loadHistory(){
+                if(!currentTaskId) return; const body=document.getElementById('historyModalBody'); const info=document.getElementById('histPagingInfo');
+                body.innerHTML='<div class="text-center text-muted py-3">Cargando...</div>';
+                const qs = `limit=${currentLimit}&offset=${currentOffset}` + (currentTipo?`&tipo=${encodeURIComponent(currentTipo)}`:'');
+                fetch(`/api/tareas/${currentTaskId}/historial?${qs}`).then(r=> r.ok?r.json():Promise.reject()).then(data=>{
+                    document.getElementById('histTaskId').textContent = `#${data.tarea_id}`;
+                    const list = data.historial||[];
+                    if(!list.length){ body.innerHTML='<div class="text-muted">Sin eventos todavía.</div>'; info.textContent=''; return; }
+                    body.innerHTML = `<ul class='list-group mb-0'>${list.map(rowHTML).join('')}</ul>`;
+                    info.textContent = `Mostrando ${data.offset+1}-${data.offset+data.count} de ${data.total}`;
+                    if(data.total>data.limit){
+                        const nav = document.createElement('div'); nav.className='d-flex justify-content-between mt-2';
+                        const prev = document.createElement('button'); prev.className='btn btn-sm btn-outline-secondary'; prev.textContent='«'; prev.disabled = currentOffset===0; prev.onclick=()=>{ if(currentOffset>=currentLimit){ currentOffset-=currentLimit; loadHistory(); } };
+                        const next = document.createElement('button'); next.className='btn btn-sm btn-outline-secondary ms-auto'; next.textContent='»'; next.disabled = (currentOffset+data.count)>=data.total; next.onclick=()=>{ if((currentOffset+currentLimit) < data.total){ currentOffset+=currentLimit; loadHistory(); } };
+                        body.appendChild(nav); nav.appendChild(prev); nav.appendChild(next);
+                    }
+                }).catch(()=>{ body.innerHTML='<div class="alert alert-danger py-2">Error cargando historial</div>'; });
+                updateCsv();
+            }
+            function updateCsv(){
+                const btn = document.getElementById('histCsvBtn'); if(!btn) return;
+                let url = `/api/tareas/${currentTaskId}/historial.csv`;
+                if(currentTipo) url += `?tipo=${encodeURIComponent(currentTipo)}`;
+                btn.href = url;
+            }
+            document.addEventListener('click', e=>{
+                const btn = e.target.closest('[data-hist-btn]');
+                if(btn){ currentTaskId = btn.getAttribute('data-task-id'); currentOffset=0; currentTipo=''; const m=buildModal(); loadHistory(); new bootstrap.Modal(m).show(); return; }
+                const del = e.target.closest('button[data-del]');
+                if(del){ const id=del.getAttribute('data-del'); if(confirm('Eliminar registro?')){ fetch(`/api/historial/${id}`, {method:'DELETE'}).then(r=>{ if(r.ok) loadHistory(); else alert('No se pudo eliminar'); }); } }
+            });
+            document.addEventListener('change', e=>{ if(e.target && e.target.id==='histFilterTipo'){ currentTipo = e.target.value || ''; currentOffset=0; loadHistory(); }});
+            document.addEventListener('click', e=>{ if(e.target && e.target.id==='histReloadBtn'){ currentOffset=0; loadHistory(); }});
+            document.addEventListener('submit', e=>{
+                if(e.target && e.target.id==='histCommentForm'){
+                    e.preventDefault(); if(!currentTaskId) return; const fd=new FormData(e.target); const comentario=(fd.get('comentario')||'').toString().trim(); if(!comentario) return;
+                    const btn=e.target.querySelector('button'); btn.disabled=true;
+                    fetch(`/api/tareas/${currentTaskId}/historial`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({comentario})})
+                        .then(r=> r.ok?r.json():Promise.reject())
+                        .then(()=>{ e.target.reset(); currentOffset=0; loadHistory(); })
+                        .catch(()=>{ alert('Error guardando comentario'); })
+                        .finally(()=>{ btn.disabled=false; });
+                }
+            });
+        })();
+</script>
+<script>
+</script>
+{% set footer_context = 'Panel' %}
+{% include '_footer.html' with context %}
+<script src="{{ url_for('static', filename='js/sm-common.js') }}"></script>
+</body>
+</html>
